@@ -19,3 +19,7 @@ GitHub Issues on `chaiyut-kun/ffmpeg_TUI-based` via the `gh` CLI. See `docs/agen
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
 
+### Git & PR workflow
+
+Branch-per-issue PRs into `main` via `gh pr create` (squash-and-merge by the user). See `docs/agents/git-workflow.md`.
+
