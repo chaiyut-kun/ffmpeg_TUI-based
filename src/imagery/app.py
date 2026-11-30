@@ -3,9 +3,12 @@ from typing import ClassVar
 
 from textual.app import App, ComposeResult
 from textual.containers import Vertical
-from textual.widgets import Static
+from textual.widgets import OptionList, Static
+from textual.widgets.option_list import Option
+from textual_fspicker import FileOpen, Filters
 
 from imagery.converter import Converter, FFmpegConverter
+from imagery.domain import is_supported_source, target_formats_for_source
 
 ASCII_LOGO = """\
 ██╗███╗   ███╗ █████╗  ██████╗ ███████╗██████╗ ██╗   ██╗
@@ -19,7 +22,7 @@ TAGLINE = "Convert images between formats. No ffmpeg flags to remember."
 SOURCE_PLACEHOLDER = "(Press Space to choose an image)"
 SUPPORTED_SOURCE_FORMATS_TIP = (
     "Supported Source formats:\n\n"
-    "  png, jpg/jpeg, webp, bmp, tiff/tif, gif, tga, ppm/pgm/pbm, jp2\n\n"
+    ">> png, jpg/jpeg, webp, bmp, tiff/tif, gif, tga, ppm/pgm/pbm, jp2 <<\n\n"
     "Tip: Press Space anywhere to choose a local image file."
 )
 FOOTER_TEXT = "Space - Choose Source | Enter - Convert | Esc - Quit"
@@ -41,8 +44,9 @@ class ImageryApp(App[str | None]):
     """Single-screen TUI for converting a local image Source into a Target format."""
 
     BINDINGS: ClassVar[list[tuple[str, str, str]]] = [
-        ("escape", "quit", "Quit"),
+        ("space", "choose_source", "Choose Source"),
         ("enter", "convert", "Convert"),
+        ("escape", "quit", "Quit"),
     ]
 
     CSS = """
@@ -81,9 +85,17 @@ class ImageryApp(App[str | None]):
 
     #middle-box {
         width: 100%;
+        height: auto;
         border: round $surface-lighten-2;
         padding: 1 2;
         margin-bottom: 1;
+    }
+
+    #target-list {
+        display: none;
+        height: auto;
+        border: none;
+        background: transparent;
     }
 
     #footer {
@@ -101,6 +113,7 @@ class ImageryApp(App[str | None]):
         super().__init__()
         self.converter = converter or FFmpegConverter()
         self.start_path = start_path or Path.cwd()
+        self.selected_source: Path | None = None
         self._ffmpeg_available = self.converter.is_available()
 
     def compose(self) -> ComposeResult:
@@ -112,7 +125,9 @@ class ImageryApp(App[str | None]):
             source_box = Static(SOURCE_PLACEHOLDER, id="source-box")
             source_box.border_title = "Source"
             yield source_box
-            yield Static(SUPPORTED_SOURCE_FORMATS_TIP, id="middle-box")
+            with Vertical(id="middle-box"):
+                yield Static(SUPPORTED_SOURCE_FORMATS_TIP, id="middle-tip")
+                yield OptionList(id="target-list")
             yield Static(FOOTER_TEXT, id="footer")
 
     def on_mount(self) -> None:
@@ -122,6 +137,33 @@ class ImageryApp(App[str | None]):
                 return_code=1,
                 message=FFMPEG_INSTALL_INSTRUCTIONS,
             )
+
+    def action_choose_source(self) -> None:
+        """Open textual-fspicker filtered to supported Source image formats."""
+        self.push_screen(
+            FileOpen(
+                location=self.start_path,
+                title="Choose Source Image",
+                filters=Filters(("Supported Images", is_supported_source)),
+            ),
+            callback=self._on_source_selected,
+        )
+
+    def _on_source_selected(self, path: Path | None) -> None:
+        """Update Source box and filtered Target OptionList when a file is chosen."""
+        if path is None:
+            return
+        self.selected_source = path
+        self.query_one("#source-box", Static).update(str(path))
+        self.query_one("#middle-tip", Static).display = False
+
+        target_list = self.query_one("#target-list", OptionList)
+        target_list.clear_options()
+        target_list.add_options(
+            [Option(fmt.value, id=fmt.name) for fmt in target_formats_for_source(path)]
+        )
+        target_list.display = True
+        target_list.focus()
 
     def action_convert(self) -> None:
         """No-op until a Source is selected (implemented in later tickets)."""
