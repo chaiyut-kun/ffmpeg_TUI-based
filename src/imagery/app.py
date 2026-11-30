@@ -1,0 +1,132 @@
+from pathlib import Path
+from typing import ClassVar
+
+from textual.app import App, ComposeResult
+from textual.containers import Vertical
+from textual.widgets import Static
+
+from imagery.converter import Converter, FFmpegConverter
+
+ASCII_LOGO = """\
+██╗███╗   ███╗ █████╗  ██████╗ ███████╗██████╗ ██╗   ██╗
+██║████╗ ████║██╔══██╗██╔════╝ ██╔════╝██╔══██╗╚██╗ ██╔╝
+██║██╔████╔██║███████║██║  ███╗█████╗  ██████╔╝ ╚████╔╝ 
+██║██║╚██╔╝██║██╔══██║██║   ██║██╔══╝  ██╔══██╗  ╚██╔╝  
+██║██║ ╚═╝ ██║██║  ██║╚██████╔╝███████╗██║  ██║   ██║   
+╚═╝╚═╝     ╚═╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝   ╚═╝   """
+
+TAGLINE = "Convert images between formats. No ffmpeg flags to remember."
+SOURCE_PLACEHOLDER = "(Press Space to choose an image)"
+SUPPORTED_SOURCE_FORMATS_TIP = (
+    "Supported Source formats:\n\n"
+    "  png, jpg/jpeg, webp, bmp, tiff/tif, gif, tga, ppm/pgm/pbm, jp2\n\n"
+    "Tip: Press Space anywhere to choose a local image file."
+)
+FOOTER_TEXT = "Space - Choose Source | Enter - Convert | Esc - Quit"
+
+FFMPEG_INSTALL_INSTRUCTIONS = """\
+Error: ffmpeg was not found on your PATH.
+
+Imagery requires ffmpeg to convert images. Install it using one of the commands below:
+  - macOS (Homebrew):  brew install ffmpeg
+  - Ubuntu / Debian:   sudo apt install ffmpeg
+  - Fedora:            sudo dnf install ffmpeg
+  - Arch Linux:        sudo pacman -S ffmpeg
+  - Windows (winget):  winget install Gyan.FFmpeg
+
+More options: https://ffmpeg.org/download.html"""
+
+
+class ImageryApp(App[str | None]):
+    """Single-screen TUI for converting a local image Source into a Target format."""
+
+    BINDINGS: ClassVar[list[tuple[str, str, str]]] = [
+        ("escape", "quit", "Quit"),
+        ("enter", "convert", "Convert"),
+    ]
+
+    CSS = """
+    Screen {
+        align: center middle;
+    }
+
+    #main-container {
+        width: 96;
+        max-width: 95%;
+        height: auto;
+        align: center middle;
+    }
+
+    #logo {
+        width: 100%;
+        text-align: center;
+        color: $accent;
+        margin-bottom: 1;
+    }
+
+    #tagline {
+        width: 100%;
+        text-align: center;
+        color: $text-muted;
+        margin-bottom: 2;
+    }
+
+    #source-box {
+        width: 100%;
+        border: round $primary;
+        padding: 0 2;
+        margin-bottom: 1;
+        color: $text-muted;
+    }
+
+    #middle-box {
+        width: 100%;
+        border: round $surface-lighten-2;
+        padding: 1 2;
+        margin-bottom: 1;
+    }
+
+    #footer {
+        width: 100%;
+        text-align: center;
+        color: $text-muted;
+    }
+    """
+
+    def __init__(
+        self,
+        converter: Converter | None = None,
+        start_path: Path | None = None,
+    ) -> None:
+        super().__init__()
+        self.converter = converter or FFmpegConverter()
+        self.start_path = start_path or Path.cwd()
+        self._ffmpeg_available = self.converter.is_available()
+
+    def compose(self) -> ComposeResult:
+        if not self._ffmpeg_available:
+            return
+        with Vertical(id="main-container"):
+            yield Static(ASCII_LOGO, id="logo")
+            yield Static(TAGLINE, id="tagline")
+            source_box = Static(SOURCE_PLACEHOLDER, id="source-box")
+            source_box.border_title = "Source"
+            yield source_box
+            yield Static(SUPPORTED_SOURCE_FORMATS_TIP, id="middle-box")
+            yield Static(FOOTER_TEXT, id="footer")
+
+    def on_mount(self) -> None:
+        if not self._ffmpeg_available:
+            self.exit(
+                result=FFMPEG_INSTALL_INSTRUCTIONS,
+                return_code=1,
+                message=FFMPEG_INSTALL_INSTRUCTIONS,
+            )
+
+    def action_convert(self) -> None:
+        """No-op until a Source is selected (implemented in later tickets)."""
+        return
+
+    async def action_quit(self) -> None:
+        """Exit Imagery cleanly."""
+        self.exit(return_code=0)

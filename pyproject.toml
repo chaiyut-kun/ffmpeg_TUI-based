@@ -1,0 +1,32 @@
+[project]
+name = "imagery"
+version = "0.1.0"
+description = "An ffmpeg wrapper for image converter TUI-based"
+readme = "README.md"
+authors = [
+    { name = "chaiyut-kun", email = "chwork28@hotmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "python-ffmpeg>=2.0.12",
+    "textual>=8.2.8",
+    "textual-fspicker>=1.0.1",
+]
+
+[project.scripts]
+imagery = "imagery:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]

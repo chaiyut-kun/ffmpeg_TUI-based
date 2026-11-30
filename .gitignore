@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# /teach learning workspace
+MISSION.md
+RESOURCES.md
+NOTES.md
+lessons/
+reference/
+assets/
+learning-records/

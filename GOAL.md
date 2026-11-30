@@ -25,6 +25,7 @@ what you did so the user can learn from it.
 
 - **Users**: The author and terminal-comfortable developers.
 - **Stack & Packaging**: Python 3.12+, Textual, `python-ffmpeg` (async API; see `docs/adr/0001-python-ffmpeg-over-ffmpeg-python.md`), `textual-fspicker`, managed with `uv`, installed as the `imagery` CLI entry point.
+- **Development & Tooling (`uv`)**: `src` layout (`src/imagery/`, `tests/`) with `uv_build`, `requires-python = ">=3.12"` and `.python-version` pinned to `3.12`, `[dependency-groups]` `dev` with `pytest`, `pytest-asyncio`, and `ruff` (lint + format). Commit `uv.lock`, ignore `.venv/`, and run all commands via `uv run` (`uv run imagery`, `uv run pytest`, `uv run ruff check`, `uv run ruff format`).
 - **Feature Scope**: Single-file format **Conversion** only (no quality controls in the UI).
 - **Source**: Local files only, restricted to a hardcoded list of standard `ffmpeg`-supported image formats (also used as the `textual-fspicker` filter): `png`, `jpg`/`jpeg`, `webp`, `bmp`, `tiff`/`tif`, `gif`, `tga`, `ppm`/`pgm`/`pbm`, `jp2`. Animated **Source** files convert the first frame only and display a note in the UI.
 - **Target**: `PNG`, `JPEG`, `WebP`, `BMP`, `TIFF`, `GIF`. The **Source**'s own format is excluded from the selectable list.
