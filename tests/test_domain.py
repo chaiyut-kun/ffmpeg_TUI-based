@@ -4,6 +4,8 @@ import pytest
 
 from imagery.domain import (
     TargetFormat,
+    build_ffmpeg_options,
+    derive_target_path,
     is_supported_source,
     normalize_source_format,
     target_formats_for_source,
@@ -120,3 +122,51 @@ def test_target_formats_for_source_keeps_all_targets_for_non_target_sources(
         TargetFormat.TIFF,
         TargetFormat.GIF,
     ]
+
+
+@pytest.mark.parametrize(
+    ("target_format", "expected_suffix"),
+    [
+        (TargetFormat.PNG, ".png"),
+        (TargetFormat.JPEG, ".jpg"),
+        (TargetFormat.WEBP, ".webp"),
+        (TargetFormat.BMP, ".bmp"),
+        (TargetFormat.TIFF, ".tiff"),
+        (TargetFormat.GIF, ".gif"),
+    ],
+)
+def test_derive_target_path_applies_canonical_extension(
+    target_format: TargetFormat,
+    expected_suffix: str,
+) -> None:
+    source = Path("/photos/trip/image.tga")
+    assert derive_target_path(source, target_format) == Path(
+        f"/photos/trip/image{expected_suffix}"
+    )
+
+
+def test_derive_target_path_preserves_multi_dot_stem_and_normalizes_uppercase() -> None:
+    assert derive_target_path(
+        Path("/photos/archive.2026.final.png"), TargetFormat.JPEG
+    ) == Path("/photos/archive.2026.final.jpg")
+    assert derive_target_path(Path("PHOTO.JPEG"), TargetFormat.WEBP) == Path(
+        "PHOTO.webp"
+    )
+
+
+@pytest.mark.parametrize(
+    ("target_format", "expected_options"),
+    [
+        (TargetFormat.PNG, {}),
+        (TargetFormat.JPEG, {"q:v": 2}),
+        (TargetFormat.WEBP, {"quality": 90}),
+        (TargetFormat.BMP, {}),
+        (TargetFormat.TIFF, {}),
+        (TargetFormat.GIF, {}),
+    ],
+)
+def test_build_ffmpeg_options_returns_encoding_defaults(
+    target_format: TargetFormat,
+    expected_options: dict[str, int | str],
+) -> None:
+    assert build_ffmpeg_options(target_format) == expected_options

@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from textual.css.query import NoMatches
@@ -8,6 +9,8 @@ from textual_fspicker import FileOpen
 from textual_fspicker.parts import DirectoryNavigation
 
 from imagery.app import ImageryApp
+from imagery.converter import ConversionError
+from imagery.domain import TargetFormat
 
 
 @dataclass
@@ -15,9 +18,24 @@ class FakeConverter:
     """In-memory Converter adapter for testing ImageryApp without ffmpeg."""
 
     available: bool = True
+    calls: list[tuple[Path, Path, TargetFormat]] = field(default_factory=list)
+    gate: asyncio.Event | None = None
+    error: str | None = None
 
     def is_available(self) -> bool:
         return self.available
+
+    async def convert(
+        self,
+        source: Path,
+        target: Path,
+        target_format: TargetFormat,
+    ) -> None:
+        self.calls.append((source, target, target_format))
+        if self.gate is not None:
+            await self.gate.wait()
+        if self.error is not None:
+            raise ConversionError(self.error)
 
 
 async def test_startup_exits_with_install_instructions_when_ffmpeg_missing() -> None:
@@ -209,3 +227,96 @@ async def test_space_while_target_list_focused_repicks_source(
             "GIF",
         ]
         assert app.focused is target_list
+
+
+async def test_converting_shows_progress_blocks_overlap_and_reports_saved_path(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "photo.png").write_bytes(b"png")
+    gate = asyncio.Event()
+    converter = FakeConverter(available=True, gate=gate)
+    app = ImageryApp(converter=converter, start_path=tmp_path)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        await _pick_source_file(pilot, app, "photo.png")
+
+        # First Target option for .png is JPEG
+        await pilot.press("enter")
+        await pilot.pause()
+
+        status_line = app.query_one("#status-line", Static)
+        assert status_line.display is True
+        assert "Converting to JPEG..." in str(status_line.render())
+        assert len(converter.calls) == 1
+
+        # Busy guards: extra Enter and Space are ignored while Conversion runs
+        await pilot.press("enter")
+        await pilot.press("space")
+        await pilot.pause()
+        assert len(converter.calls) == 1
+        assert not isinstance(app.screen, FileOpen)
+
+        gate.set()
+        await pilot.pause()
+
+        expected_target = tmp_path / "photo.jpg"
+        assert converter.calls == [
+            (tmp_path / "photo.png", expected_target, TargetFormat.JPEG)
+        ]
+        assert f"Saved: {expected_target}" in str(status_line.render())
+
+
+async def test_conversion_failure_displays_error_and_allows_followup(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "photo.png").write_bytes(b"png")
+    (tmp_path / "other.tga").write_bytes(b"tga")
+    converter = FakeConverter(available=True, error="invalid image data")
+    app = ImageryApp(converter=converter, start_path=tmp_path)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        await _pick_source_file(pilot, app, "photo.png")
+        await pilot.press("enter")
+        await pilot.pause()
+
+        status_line = app.query_one("#status-line", Static)
+        assert status_line.display is True
+        assert "Error: invalid image data" in str(status_line.render())
+
+        # Follow-up Conversion on another Target format works immediately
+        converter.error = None
+        await pilot.press("down", "enter")
+        await pilot.pause()
+
+        expected_webp = tmp_path / "photo.webp"
+        assert converter.calls[-1] == (
+            tmp_path / "photo.png",
+            expected_webp,
+            TargetFormat.WEBP,
+        )
+        assert f"Saved: {expected_webp}" in str(status_line.render())
+
+        # Choosing a new Source clears and hides #status-line
+        await _pick_source_file(pilot, app, "other.tga")
+        assert status_line.display is False
+        assert str(status_line.render()) == ""
+
+
+async def test_escape_while_converting_cancels_worker_and_quits_cleanly(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "photo.png").write_bytes(b"png")
+    gate = asyncio.Event()
+    converter = FakeConverter(available=True, gate=gate)
+    app = ImageryApp(converter=converter, start_path=tmp_path)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        await _pick_source_file(pilot, app, "photo.png")
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert len(converter.calls) == 1
+        await pilot.press("escape")
+
+        assert app.is_running is False
+        assert app.return_code == 0
